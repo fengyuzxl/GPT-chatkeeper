@@ -20,6 +20,12 @@
   let selection = new Set();
   const titles = new Map();
 
+  const CHECK_SIZE = 16;
+  const CHECK_GAP = 8;
+  const CHECK_MIN_LEFT = 6;
+  const CHECK_MAX_LEFT = 56;
+  const CHAT_LINK = 'a[href*="/c/"]';
+
   function isEnabledSetting() {
     return store.getSettings().nativeSidebar !== false;
   }
@@ -49,17 +55,85 @@
   }
 
   function findItemContainer(anchor, root) {
-    let node = anchor;
-    let guard = 0;
-    while (node && node.parentElement && node.parentElement !== root && guard < 8) {
-      const parent = node.parentElement;
-      if (parent.querySelectorAll('a[href*="/c/"]').length <= 1) return parent;
-      node = parent;
-      guard += 1;
+    const nearest = anchor.parentElement;
+    if (!nearest || nearest === root || nearest.querySelectorAll(CHAT_LINK).length !== 1) return null;
+    const anchorRect = anchor.getBoundingClientRect();
+    const maxHeight = anchorRect.height
+      ? Math.max(anchorRect.height + 24, anchorRect.height * 1.4)
+      : 0;
+    // Even an entire one-item list can be exactly one row tall.
+    // Move beyond the nearest wrapper only for a list item or its native actions.
+    for (let node = nearest, i = 0; node && node !== root && i < 8; node = node.parentElement, i++) {
+      if (node.matches('ol, ul, [role="list"]') || node.querySelectorAll(CHAT_LINK).length !== 1) break;
+      if (maxHeight && node.getBoundingClientRect().height > maxHeight) break;
+      if (node.matches('li, [role="listitem"]') ||
+          node.querySelector('button:not(.gptm-native-check), [role="button"]')) return node;
     }
-    const li = anchor.closest('li');
-    if (li && li !== root) return li;
-    return anchor.parentElement && anchor.parentElement !== root ? anchor.parentElement : null;
+    return nearest;
+  }
+
+  /* 分组标题（文件夹 / 分区）图标的文档坐标，按分组缓存，避免逐行重复查找。
+   * 找不到时返回 null，由调用方退回“文字前的留白”。 */
+  let groupIconCache = null;
+
+  function findGroupIconX(group) {
+    const first = group.querySelector(CHAT_LINK);
+    if (!first) return null;
+    const top = first.getBoundingClientRect().top;
+    const headers = [group.firstElementChild, group !== rootEl && group.previousElementSibling];
+    for (const header of headers) {
+      if (!header || header.matches(CHAT_LINK) || header.querySelector(CHAT_LINK)) continue;
+      const icon = header.querySelector('svg, img');
+      if (!icon) continue;
+      const rect = header.getBoundingClientRect();
+      const bounds = icon.getBoundingClientRect();
+      if (rect.height >= 14 && rect.height <= 72 && rect.bottom <= top + 6 &&
+          top - rect.bottom <= 200 && bounds.width >= 8 && bounds.height >= 8) return bounds.left;
+    }
+    return null;
+  }
+
+  function measureFolderIconLeft(item) {
+    if (!item || !item.getBoundingClientRect || !groupIconCache) return null;
+    const itemRect = item.getBoundingClientRect();
+    if (!itemRect.width) return null;
+    for (let group = item.parentElement, i = 0; group && i < 8; group = group.parentElement, i++) {
+      if (!groupIconCache.has(group)) groupIconCache.set(group, findGroupIconX(group));
+      const x = groupIconCache.get(group);
+      if (x != null && x - itemRect.left > -12 && x - itemRect.left < 96) return x - itemRect.left;
+      if (group === rootEl) break;
+    }
+    return null;
+  }
+
+  function applyCheckLayout(item, box) {
+    if (!item || !box) return;
+    if (item.dataset.gptmBasePad === undefined) {
+      const pad = parseFloat(getComputedStyle(item).paddingLeft);
+      item.dataset.gptmBasePad = String(Number.isFinite(pad) ? pad : 0);
+      item.dataset.gptmBasePadInline = item.style.paddingLeft || '';
+    }
+    const basePad = parseFloat(item.dataset.gptmBasePad) || 0;
+    const iconLeft = measureFolderIconLeft(item);
+    // 有文件夹标题图标时对齐图标；否则把勾选框放进文字前已有的留白里
+    const left = iconLeft == null
+      ? Math.max(CHECK_MIN_LEFT, basePad - CHECK_SIZE - CHECK_GAP)
+      : Math.max(CHECK_MIN_LEFT, Math.min(CHECK_MAX_LEFT, iconLeft));
+    const leftPx = `${Math.round(left)}px`;
+    if (box.style.left !== leftPx) box.style.left = leftPx;
+    const padLeft = `${Math.max(basePad, left + CHECK_SIZE + CHECK_GAP)}px`;
+    if (item.style.paddingLeft !== padLeft) item.style.paddingLeft = padLeft;
+    item.dataset.gptmCheckLeft = String(Math.round(left));
+  }
+
+  function restoreCheckLayout(item) {
+    if (!item) return;
+    if (item.dataset.gptmBasePad !== undefined) {
+      item.style.paddingLeft = item.dataset.gptmBasePadInline || '';
+    }
+    delete item.dataset.gptmBasePad;
+    delete item.dataset.gptmBasePadInline;
+    delete item.dataset.gptmCheckLeft;
   }
 
   function titleForAnchor(anchor) {
@@ -84,26 +158,29 @@
       box.setAttribute('aria-label', t('选择对话'));
       box.addEventListener('mousedown', stopEvent, true);
       box.addEventListener('pointerdown', stopEvent, true);
-      box.addEventListener('click', (event) => {
+      const selectCurrent = (event) => {
         stopEvent(event);
-        toggleSelection(id);
-      });
+        const links = item.querySelectorAll(CHAT_LINK);
+        if (links.length !== 1) return;
+        const current = api.conversationIdFromHref(links[0].getAttribute('href') || '');
+        if (!current) return;
+        if (item.dataset.gptmItem !== current) reconcile();
+        if (item.dataset.gptmItem === current) toggleSelection(current);
+      };
+      box.addEventListener('click', selectCurrent);
       box.addEventListener('keydown', (event) => {
-        if (event.key === ' ' || event.key === 'Enter') {
-          stopEvent(event);
-          toggleSelection(id);
-        }
+        if (event.key === ' ' || event.key === 'Enter') selectCurrent(event);
       });
       item.appendChild(box);
     }
     box.dataset.gptmId = id;
     box.setAttribute('aria-label', t('选择对话'));
+    applyCheckLayout(item, box);
     return box;
   }
 
   function decorate(anchor, item, id) {
     if (!item) return;
-    if (item.dataset.gptmItem && item.dataset.gptmItem !== id) return;
     item.setAttribute('data-gptm-item', id);
     const folder = store.getAssignedFolder(id);
     if (folder) {
@@ -117,15 +194,12 @@
   }
 
   function cleanupItem(item) {
-    item.querySelectorAll('.gptm-native-check').forEach((node) => node.remove());
+    item.querySelector(':scope > .gptm-native-check')?.remove();
+    restoreCheckLayout(item);
     item.removeAttribute('data-gptm-item');
     item.removeAttribute('data-gptm-selected');
     item.removeAttribute('data-gptm-folder-color');
     item.style.removeProperty('--gptm-native-color');
-    item.querySelectorAll('[data-gptm-folder-color]').forEach((node) => {
-      node.removeAttribute('data-gptm-folder-color');
-      node.style.removeProperty('--gptm-native-color');
-    });
   }
 
   function syncSelectionUI() {
@@ -181,6 +255,7 @@
     const anchors = getLinks(root);
     const seenItems = new Set();
     titles.clear();
+    groupIconCache = new WeakMap();
 
     for (const anchor of anchors) {
       const id = api.conversationIdFromHref(anchor.getAttribute('href') || '');
@@ -397,6 +472,10 @@
     }
   }
 
+  function onResize() {
+    if (started) scheduleReconcile(150);
+  }
+
   function isRelevantNode(node) {
     if (!node || node.nodeType !== 1) return false;
     if (node.matches && node.matches('.gptm-native-check')) return false;
@@ -410,6 +489,10 @@
     started = true;
     observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
+        if (mutation.type === 'attributes' && mutation.target.matches('a') && rootEl?.contains(mutation.target)) {
+          scheduleReconcile(220);
+          return;
+        }
         for (const node of mutation.addedNodes) {
           if (isRelevantNode(node)) {
             scheduleReconcile(220);
@@ -424,9 +507,10 @@
         }
       }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
     document.addEventListener('contextmenu', onContextMenu, true);
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize);
     window.addEventListener('gptm:native-command', onCommand);
     window.addEventListener('gptm:store-changed', onStoreChanged);
     window.addEventListener('gptm:language', onLanguageChanged);
@@ -450,6 +534,7 @@
     }
     document.removeEventListener('contextmenu', onContextMenu, true);
     window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('resize', onResize);
     window.removeEventListener('gptm:native-command', onCommand);
     window.removeEventListener('gptm:store-changed', onStoreChanged);
     window.removeEventListener('gptm:language', onLanguageChanged);

@@ -142,7 +142,7 @@ GitHub：<https://github.com/fengyuzxl/GPT-chatkeeper>
 
 ## 安装
 
-先从 GitHub 获取代码（或直接下载仓库 zip 后解压）：
+下载 [ChatKeeper 2.2.1 插件包](downloads/ChatKeeper-2.2.1.zip) 后解压，或用 Git 获取源码：
 
 ```bash
 git clone https://github.com/fengyuzxl/GPT-chatkeeper.git
@@ -158,7 +158,7 @@ cd GPT-chatkeeper
 5. 打开并刷新 <https://chatgpt.com/>
 6. 点击页面右下角的绿色悬浮按钮，或按 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>
 
-安装或更新扩展后，已经打开的 ChatGPT 页面需要刷新一次，内容脚本才会注入。首次安装会自动打开使用说明页。
+更新已安装的插件时，请将文件更新到原来加载的目录，再到扩展管理页点 ChatKeeper 的「重新加载」。保存页面上正在编辑的内容后，刷新已打开的 ChatGPT 页面即可使用新版。首次安装会自动打开使用说明页。
 
 > 从 v2.1.0 起，扩展新增了可选的 `open.bigmodel.cn` 站点权限，仅用于提示词优化；不使用 AI 优化时不会向该站点发起请求。权限列表可在 `chrome://extensions` 的扩展详情中查看。
 
@@ -520,6 +520,7 @@ ChatGPT 没有服务端全文搜索，必须逐条读取对话；数量多时会
 | `quick-optimize-test` | 自动断言：按钮位置、AI 替换、撤销、错误本地回退、无 Key、空输入、隐藏/恢复按钮 |
 | `settings` / `settings-ai` | 设置页 / AI 设置区域 |
 | `native-select` | 原生侧边栏选中 2 条 |
+| `native-folder-test` | 检查单行分组增至三行时的复选框、复用侧栏行后的选择对象，以及关闭增强后的缩进 |
 | `native-context` | 原生侧边栏右键菜单 |
 | `i18n-en` | 英文面板 |
 | `i18n-en-settings` | 英文设置页 |
@@ -562,7 +563,7 @@ python tools/make_icons.py
 
 ```text
 GPT-chatkeeper/
-├─ manifest.json                 MV3 清单（version 2.2.0）
+├─ manifest.json                 MV3 清单（version 2.2.1）
 ├─ _locales/                     en / zh_CN 清单文案
 ├─ icons/                        16 / 32 / 48 / 128 图标
 ├─ src/
@@ -609,6 +610,12 @@ GPT-chatkeeper/
 - 一键优化会直接替换输入框内容，撤销只在提示条存在的 9 秒内有效
 
 ## 更新日志
+
+### v2.2.1（2026-12-01）
+
+- 提示词优化会要求模型保留输入语言、技术术语和代码标识。例如，“用 React 写一个计数器”仍以中文改写，并保留 React。
+- 侧栏复选框会根据分组图标和行内留白调整位置。关闭原生侧栏增强后恢复原有缩进。
+- 修复只有一条会话的分组展开后复选框消失，以及页面复用侧栏行后仍勾选旧会话的问题。
 
 ### v2.2.0（2026-11-13）
 

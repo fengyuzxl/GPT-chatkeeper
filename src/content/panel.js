@@ -14,7 +14,7 @@
   const search = GPTM.search;
   const t = (source, params) => GPTM.i18n.t(source, params);
 
-  const VERSION = '2.2.0';
+  const VERSION = '2.2.1';
   const CHUNK = 200;
   const REFRESH_TTL = 2 * 60 * 1000;
   const SEARCH_MAX_SCOPE = 2000;

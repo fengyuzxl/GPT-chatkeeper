@@ -26,10 +26,12 @@
   border-radius: 8px;
 }
 
-/* 悬浮复选框 */
+/* 悬浮复选框
+ * 这里的 left 只在 JS 接管前生效；实际位置由 native.js
+ * 按同一分组的文件夹标题图标动态对齐，并给标题留出左侧空位。 */
 .gptm-native-check {
   position: absolute !important;
-  left: 2px;
+  left: 6px;
   top: 50%;
   transform: translateY(-50%);
   width: 16px;

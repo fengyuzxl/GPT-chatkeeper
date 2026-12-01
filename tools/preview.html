@@ -22,7 +22,7 @@
     overflow-y: auto;
   }
   .fake-brand { font-weight: 700; font-size: 15px; padding: 4px 8px 12px; color: #222; }
-  .fake-sidebar button {
+  .fake-sidebar > button {
     margin: 0 8px 10px;
     padding: 5px 9px;
     border: 1px solid #ccc;
@@ -51,6 +51,47 @@
     text-decoration: none;
   }
   .fake-row .fake-menu { border: none; background: transparent; color: #888; cursor: pointer; margin: 0; padding: 0 4px; }
+  /* 模拟 ChatGPT 项目文件夹：标题图标 + 收紧内边距的对话行 */
+  .fake-folder-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    border-radius: 8px;
+  }
+  .fake-folder-title svg { width: 16px; height: 16px; flex: none; }
+  .fake-folder-list { padding-left: 2px; }
+  .fake-proj-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 6px 7px 4px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .fake-proj-row:hover { background: #ececec; }
+  .fake-proj-row a {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #333;
+    text-decoration: none;
+  }
+  .fake-proj-row button {
+    border: none;
+    background: transparent;
+    color: #999;
+    cursor: pointer;
+    margin: 0;
+    padding: 0 2px;
+    font-size: 12px;
+  }
   .fake-page {
     flex: 1;
     max-width: 760px;
@@ -96,7 +137,7 @@
   <main class="fake-page">
     <h1>ChatKeeper 面板预览</h1>
     <p>本地假数据页面，不会连接 ChatGPT，也不会执行真实删除。左侧伪造了 ChatGPT 原生侧边栏，用于验证原生增强功能。</p>
-    <p class="hint">可用参数：<code>?scenario=closed|dark|empty|smart|snapshots|search|prompts|optimize|prompt-flow-test|quick|quick-optimize-test|settings|settings-ai|native-select|native-context|i18n-en|i18n-en-settings|i18n-en-prompts|migration-v1|flow-test</code></p>
+    <p class="hint">可用参数：<code>?scenario=closed|dark|empty|smart|snapshots|search|prompts|optimize|prompt-flow-test|quick|quick-optimize-test|settings|settings-ai|native-select|native-folder|native-folder-test|native-context|i18n-en|i18n-en-settings|i18n-en-prompts|migration-v1|flow-test</code></p>
     <div class="fake-composer">
       <div id="prompt-textarea" contenteditable="true" role="textbox" aria-label="Message ChatGPT">这是一段待优化的提示词：帮我写个周报。</div>
       <div class="fake-composer-actions">
@@ -337,7 +378,28 @@
   });
 
   /* ---------- 伪造原生侧边栏 ---------- */
+  const FOLDER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.5h7.4A2.5 2.5 0 0 1 21 10v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+  function renderFolderSidebar() {
+    const history = document.getElementById('history');
+    const listed = mockItems.slice(0, 3);
+    history.innerHTML = `<div class="fake-folder">
+      <div class="fake-folder-title">${FOLDER_ICON}<span>示例项目</span></div>
+      <div class="fake-folder-list">
+        ${listed.map((item) => `<div class="fake-proj-row">
+          <a href="/c/${item.id}" title="${item.title.replace(/"/g, '&quot;')}">${item.title}</a>
+          <button type="button" tabindex="-1">📌</button>
+          <button type="button" tabindex="-1">⋯</button>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
   function renderFakeSidebar() {
+    if (scenario === 'native-folder' || scenario === 'native-folder-test') {
+      renderFolderSidebar();
+      return;
+    }
     const history = document.getElementById('history');
     const listed = mockItems.slice(0, 8);
     history.innerHTML = listed.map((item) => `<div class="fake-row">
@@ -383,7 +445,7 @@
     window.GPTM.native.init();
     window.GPTM.quickOptimize.init();
 
-    const closedScenarios = ['closed', 'native-select', 'native-context', 'quick', 'quick-optimize-test'];
+    const closedScenarios = ['closed', 'native-select', 'native-folder', 'native-folder-test', 'native-context', 'quick', 'quick-optimize-test'];
     if (!closedScenarios.includes(scenario)) window.GPTM.panel.open();
     await wait(900);
 
@@ -411,7 +473,41 @@
       const start = root().getElementById('gptm-search-start');
       if (start) start.click();
       await wait(9000);
-    } else if (scenario === 'native-select') {
+    } else if (scenario === 'native-folder-test') {
+      const results = {};
+      const native = window.GPTM.native;
+      const list = document.querySelector('.fake-folder-list');
+      const icon = document.querySelector('.fake-folder-title svg');
+      const [row, ...more] = Array.from(list.children);
+      const box = (r) => r.querySelector(':scope > .gptm-native-check');
+      const aligned = (r) => {
+        const check = box(r)?.getBoundingClientRect();
+        return Boolean(check && Math.abs(check.left - icon.getBoundingClientRect().left) < 1 &&
+          r.querySelector('a').getBoundingClientRect().left >= check.right + 7);
+      };
+      native.stop();
+      more.forEach((sibling) => sibling.remove());
+      row.style.paddingLeft = '5px';
+      native.start();
+      await wait(400);
+      results.singleRowAligned = list.querySelectorAll('.gptm-native-check').length === 1 && aligned(row);
+
+      list.append(...more);
+      await wait(450);
+      results.expandedRowsAligned = list.querySelectorAll('.gptm-native-check').length === 3 &&
+        Array.from(list.children).every(aligned);
+
+      const replacement = MOCK[4].id;
+      row.querySelector('a').setAttribute('href', '/c/' + replacement);
+      await wait(450);
+      box(row)?.click();
+      results.reusedRowSelectsCurrentId = row.dataset.gptmItem === replacement &&
+        box(row)?.getAttribute('aria-checked') === 'true';
+      native.stop();
+      results.originalLayoutRestored = !list.querySelector('[data-gptm-item],.gptm-native-check') &&
+        row.style.paddingLeft === '5px' && more.every((sibling) => sibling.style.paddingLeft === '');
+      report(results);
+    } else if (scenario === 'native-select' || scenario === 'native-folder') {
       await wait(500);
       const boxes = document.querySelectorAll('.gptm-native-check');
       if (boxes[0]) boxes[0].click();
